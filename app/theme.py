@@ -1,26 +1,26 @@
 """
-Solid glass theme for XiaoEr Oracle Docker DB Tool.
+Solid frosted-glass theme for XiaoEr Oracle Docker DB Tool (light).
 
-Token values are taken from the XiaoEr design system (tokens.css, dark theme):
-see-through panes over one still backdrop, 66-90% opaque so text stays readable.
+Matches the frosted-glass reference: warm taupe backdrop, cream frosted panes
+that are 60-90% opaque, dark text, and thin white rims.
 
 Tkinter cannot blur or alpha-blend widgets, so every translucent token is
 pre-composited over the page colour and used as an opaque pane colour. The look
-matches the design system; the live backdrop blur is not reproduced.
+matches the glass reference; the live backdrop blur is not reproduced.
 """
 
-# Page backdrop (the colour behind every pane)
-PAGE = (11, 15, 25)            # #0b0f19
+# Page backdrop (the colour behind every pane): warm taupe
+PAGE = (196, 180, 164)         # #c4b4a4
 
 # Translucent tokens: (r, g, b, alpha)
-_SIDE = (17, 24, 39, 0.62)
-_PANEL = (34, 46, 68, 0.66)     # cards
-_PANEL_2 = (148, 163, 184, 0.17)  # raised: secondary buttons, tabs
-_FIELD = (8, 12, 24, 0.58)      # sunken: inputs, wells
-_LINE = (168, 184, 210, 0.24)   # borders
-_GLASS_BAR = (15, 21, 36, 0.74)  # header and footer bars
-_GLASS = (26, 36, 56, 0.88)     # floating layers (dialogs)
-_SHINE = (255, 255, 255, 0.09)  # top rim highlight
+_SIDE = (246, 240, 234, 0.72)   # sidebar: frosted cream
+_PANEL = (250, 247, 243, 0.80)  # cards
+_PANEL_2 = (60, 45, 35, 0.09)   # raised: secondary buttons, tabs
+_FIELD = (255, 255, 255, 0.62)  # sunken: inputs, wells
+_LINE = (60, 45, 35, 0.20)      # borders
+_GLASS_BAR = (248, 244, 239, 0.80)  # header and footer bars
+_GLASS = (252, 250, 247, 0.94)  # floating layers (dialogs)
+_SHINE = (255, 255, 255, 0.90)  # top rim highlight
 
 
 def blend(rgba, under=PAGE):
@@ -50,31 +50,31 @@ EDGE = hex_of(blend(_LINE, _page))
 RIM = hex_of(blend(_SHINE, _card_rgb))          # top highlight tone
 TABLE_HEAD = hex_of(blend(_PANEL_2, _card_rgb))
 
-# ---- Text --------------------------------------------------------------
-TEXT = "#f8fafc"
-MUTED = "#a6b4c8"
-FAINT = "#64748b"
+# ---- Text (dark on frosted cream) ----------------------------------------
+TEXT = "#2a221d"
+MUTED = "#5c4e44"
+FAINT = "#8a7a6e"
 
 # ---- Brand (purple primary, blue secondary) ------------------------------
 ACCENT = "#7c3aed"
 ACCENT_HOVER = "#6d28d9"
-ACCENT_TEXT = "#c4b5fd"
-ACCENT_SOFT = "#2e2459"
+ACCENT_TEXT = "#6d28d9"
+ACCENT_SOFT = "#ddd3fb"
 SECONDARY = "#2563eb"
-SECONDARY_TEXT = "#93c5fd"
+SECONDARY_TEXT = "#1d4ed8"
 
 # ---- States: fill for bars and buttons, text for words, soft for backgrounds
 SUCCESS = "#16a34a"
-SUCCESS_TEXT = "#4ade80"
-SUCCESS_SOFT = "#14352a"
+SUCCESS_TEXT = "#15803d"
+SUCCESS_SOFT = "#dcf5e6"
 WARNING = "#d97706"
-WARNING_TEXT = "#fbbf24"
+WARNING_TEXT = "#b45309"
 ERROR = "#dc2626"
-ERROR_TEXT = "#fca5a5"
-ERROR_SOFT = "#42202a"
+ERROR_TEXT = "#b91c1c"
+ERROR_SOFT = "#fbe3e3"
 
 # ---- Log console colours (on WELL) ------------------------------------
-LOG_INFO = "#cbd5e1"
+LOG_INFO = "#3b3029"
 LOG_DEBUG = FAINT
 
 RADIUS_NOTE = "Tk draws square corners; the glass look comes from colour, rim and layering."

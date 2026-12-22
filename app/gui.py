@@ -253,7 +253,7 @@ class OracleDBToolGUI:
                     bordercolor=T.ERROR_TEXT)
         s.map("Danger.TButton",
               background=[("disabled", T.RAISED), ("active", T.ERROR_TEXT), ("pressed", T.ERROR_TEXT)],
-              foreground=[("disabled", T.FAINT), ("active", T.BG)])
+              foreground=[("disabled", T.FAINT), ("active", "#ffffff")])
         s.configure("DangerSolid.TButton", font=(FONT, 9, "bold"), background=T.ERROR, foreground="#ffffff",
                     bordercolor=T.ERROR, padding=(16, 7))
         s.map("DangerSolid.TButton",
