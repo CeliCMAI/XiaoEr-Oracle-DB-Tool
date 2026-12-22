@@ -1,0 +1,14 @@
+# Build output (rebuild with build\build.bat)
+dist/
+build/OracleDBTool/
+build/XiaoEr-Oracle-DB-Tool/
+installer/output/
+*.spec.bak
+
+# Runtime data: the live config holds credentials
+config.json
+logs/
+
+# Python
+__pycache__/
+*.pyc

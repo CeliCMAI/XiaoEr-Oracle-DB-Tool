@@ -1,0 +1,4 @@
+# XiaoEr Oracle Docker DB Tool - requirements
+# Python 3.8+ (Tkinter GUI uses the standard library only)
+
+pyinstaller>=6.0.0
