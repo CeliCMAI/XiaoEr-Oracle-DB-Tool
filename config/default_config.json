@@ -1,5 +1,6 @@
 {
     "active_profile": "Oracle 12c Local",
+    "theme": "light",
     "profiles": {
         "Oracle 12c Local": {
             "container": "oracle12c",
