@@ -18,7 +18,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, messagebox, filedialog
 
-from app.branding import APP_NAME, APP_VERSION, APP_TAGLINE, WATERMARK, LOGO_PNG
+from app.branding import APP_NAME, APP_VERSION, APP_TAGLINE, WATERMARK, LOGO_PNG, BACKGROUND_PNG
 from app.config_manager import ConfigManager
 from app.profile_manager import ProfileManager
 from app.docker_manager import DockerManager
@@ -37,20 +37,30 @@ ICON_FONT = "Segoe MDL2 Assets"
 MONO = "Consolas"
 from app import theme as T
 
-BG = T.BG                 # page
-CARD = T.CARD             # glass card
-BAR = T.BAR               # header and footer bars
-BORDER = T.CARD_EDGE      # card rim
-PRIMARY = T.ACCENT        # purple primary action
-PRIMARY_DARK = T.ACCENT_HOVER
-SUCCESS = T.SUCCESS_TEXT  # text colour for success words
-WARNING = T.WARNING_TEXT
-DANGER = T.ERROR_TEXT
-TEXT = T.TEXT
-MUTED = T.MUTED
-FOOTER_BG = T.BAR
+BG = CARD = BAR = BORDER = PRIMARY = PRIMARY_DARK = SUCCESS = WARNING = DANGER = TEXT = MUTED = FOOTER_BG = None
+LEVEL_COLORS = {}
 
-LEVEL_COLORS = {"info": TEXT, "success": T.SUCCESS_TEXT, "warning": T.WARNING_TEXT, "error": T.ERROR_TEXT}
+
+def _refresh_palette():
+    """Re-read the colour aliases from the active theme mode."""
+    global BG, CARD, BAR, BORDER, PRIMARY, PRIMARY_DARK, SUCCESS, WARNING, DANGER, TEXT, MUTED, FOOTER_BG
+    global LEVEL_COLORS
+    BG = T.BG                 # page
+    CARD = T.CARD             # glass card
+    BAR = T.BAR               # header and footer bars
+    BORDER = T.CARD_EDGE      # card rim
+    PRIMARY = T.ACCENT        # primary action
+    PRIMARY_DARK = T.ACCENT_HOVER
+    SUCCESS = T.SUCCESS_TEXT  # text colour for success words
+    WARNING = T.WARNING_TEXT
+    DANGER = T.ERROR_TEXT
+    TEXT = T.TEXT
+    MUTED = T.MUTED
+    FOOTER_BG = T.BAR
+    LEVEL_COLORS = {"info": TEXT, "success": T.SUCCESS_TEXT, "warning": T.WARNING_TEXT, "error": T.ERROR_TEXT}
+
+
+_refresh_palette()
 
 
 # Restore strategies offered in the confirmation dialog
@@ -172,23 +182,63 @@ class OracleDBToolGUI:
         self._selected_dmp_path = None
         self._logo = None
 
+        self.theme_mode = self._saved_theme()
+        T.apply(self.theme_mode)
+        _refresh_palette()
+
         self._pick_fonts()
-        self._setup_styles()
         self._load_logo()
-        self._build_header()
-        self._build_footer()   # pack the footer before the notebook so it always stays visible
-        self._build_notebook()
+        self._build_ui()
 
         logger.subscribe(self._on_log_received)
         self.profile_mgr.register_change_listener(self._on_profile_changed)
 
-        self._load_active_profile_into_ui()
         self._process_ui_queue()
         self.root.after(500, self._async_refresh_status)
 
     # =========================================================================
     # THEME
     # =========================================================================
+    def _saved_theme(self) -> str:
+        mode = self.config_mgr.data.get("theme", T.DEFAULT_MODE)
+        return mode if mode in T.PALETTES else T.DEFAULT_MODE
+
+    def _build_ui(self):
+        """Build every widget for the active theme. Runs at start-up and again after a theme switch."""
+        self._action_buttons = []
+        self._setup_styles()
+        self._build_header()
+        self._build_footer()   # pack the footer before the notebook so it always stays visible
+        self._build_notebook()
+        self._load_active_profile_into_ui()
+        self._render_logs()
+
+    def _rebuild_ui(self):
+        """Destroy and rebuild the window so every widget picks up the new palette."""
+        index = self.notebook.index("current") if hasattr(self, "notebook") else 0
+        for child in self.root.winfo_children():
+            child.destroy()
+        self._build_ui()
+        self.notebook.select(index)
+        self._refresh_nav(index)
+        self.root.after(100, self._async_refresh_status)
+
+    def _theme_button_text(self) -> str:
+        return "Light mode" if self.theme_mode == "dark" else "Dark mode"
+
+    def _toggle_theme(self):
+        if self.is_busy:
+            self._set_status("Wait for the running task to finish before switching theme.", "warning")
+            return
+        new_mode = "dark" if self.theme_mode == "light" else "light"
+        self.theme_mode = new_mode
+        T.apply(new_mode)
+        _refresh_palette()
+        self.config_mgr.data["theme"] = new_mode
+        self.config_mgr.save()
+        self._rebuild_ui()
+        self._set_status(f"Switched to {new_mode} mode.", "success")
+
     def _setup_styles(self):
         self.style = ttk.Style(self.root)
         try:
@@ -414,33 +464,26 @@ class OracleDBToolGUI:
         if "Segoe UI Variable Display" in families:
             FONT_DISPLAY = "Segoe UI Variable Display"
 
+    def _load_sidebar_art(self):
+        """Crop the background art for the sidebar: left half in light mode, right half in dark mode."""
+        self._sidebar_art = None
+        try:
+            src = tk.PhotoImage(file=str(get_resource_dir() / BACKGROUND_PNG))
+            half = src.width() // 2
+            x0 = 0 if self.theme_mode == "light" else half
+            art = tk.PhotoImage()
+            art.tk.call(art, "copy", src, "-from", x0, 0, x0 + half, src.height(), "-zoom", 2)
+            self._sidebar_art = art
+        except Exception:
+            self._sidebar_art = None
+
     def _build_header(self):
-        # Sidebar, full height on the left
-        self.sidebar = tk.Frame(self.root, bg=T.SIDE, width=248)
-        self.sidebar.pack(side="left", fill="y")
-        self.sidebar.pack_propagate(False)
+        # Sidebar, full height on the left: a canvas so the background art shows behind the nav
+        self._build_sidebar()
 
         # Main column: top bar, footer, then the pages
         self.main = ttk.Frame(self.root)
         self.main.pack(side="left", fill="both", expand=True)
-
-        brand = tk.Frame(self.sidebar, bg=T.SIDE)
-        brand.pack(fill="x", padx=18, pady=(22, 10))
-        if self._logo is not None:
-            tk.Label(brand, image=self._logo, bg=T.SIDE, bd=0).pack(side="left", padx=(0, 12))
-        words = tk.Frame(brand, bg=T.SIDE)
-        words.pack(side="left")
-        tk.Label(words, text="XiaoEr", font=(FONT_DISPLAY, 14, "bold"), bg=T.SIDE, fg=T.TEXT).pack(anchor="w")
-        tk.Label(words, text="Oracle DB Tool", font=(FONT, 9), bg=T.SIDE, fg=T.MUTED).pack(anchor="w")
-
-        self.nav_items = {}
-        nav = tk.Frame(self.sidebar, bg=T.SIDE)
-        nav.pack(fill="x", padx=12)
-        for group, items in NAV_GROUPS:
-            tk.Label(nav, text=group, font=(FONT, 8, "bold"), bg=T.SIDE, fg=T.FAINT, anchor="w"
-                     ).pack(fill="x", padx=10, pady=(16, 6))
-            for idx, title, glyph in items:
-                self._nav_item(nav, idx, title, glyph)
 
         # Top bar
         bar = tk.Frame(self.main, bg=T.BAR, height=64)
@@ -452,8 +495,10 @@ class OracleDBToolGUI:
         # Right-hand group is packed first so it keeps its space
         self.btn(bar, "+  New profile", self._on_new_profile_dialog, "Primary.TButton",
                  action=False, side="right", padx=(8, 22))
+        self.btn_theme = self.btn(bar, self._theme_button_text(), self._toggle_theme, "TButton",
+                                  action=False, side="right", padx=(8, 0))
         self.profile_var = tk.StringVar()
-        self.profile_combo = ttk.Combobox(bar, textvariable=self.profile_var, state="readonly", width=22)
+        self.profile_combo = ttk.Combobox(bar, textvariable=self.profile_var, state="readonly", width=16)
         self.profile_combo.pack(side="right", padx=(8, 0))
         self.profile_combo.bind("<<ComboboxSelected>>", self._on_profile_selected)
         pill = tk.Frame(bar, bg=T.BAR)
@@ -478,16 +523,46 @@ class OracleDBToolGUI:
         self.search_entry.bind("<Return>", self._on_search)
         self.root.bind_all("<Control-k>", lambda _e: (self.search_entry.focus_set(), "break")[1])
 
-    def _nav_item(self, parent, idx, title, glyph):
-        row = tk.Frame(parent, bg=T.SIDE, cursor="hand2")
-        row.pack(fill="x", pady=2)
-        icon = tk.Label(row, text=glyph, font=(ICON_FONT, 11), bg=T.SIDE, fg=T.MUTED, width=2, cursor="hand2")
-        icon.pack(side="left", padx=(10, 8), pady=8)
-        text = tk.Label(row, text=title, font=(FONT, 10, "bold"), bg=T.SIDE, fg=T.MUTED, anchor="w", cursor="hand2")
-        text.pack(side="left", fill="x", expand=True)
-        for widget in (row, icon, text):
-            widget.bind("<Button-1>", lambda _e, i=idx: self._navigate(i))
-        self.nav_items[idx] = (row, icon, text)
+    def _build_sidebar(self):
+        """Sidebar canvas: background art, brand, and the nav drawn as canvas items."""
+        self._load_sidebar_art()
+        c = tk.Canvas(self.root, width=248, bg=T.SIDE, highlightthickness=0, bd=0)
+        c.pack(side="left", fill="y")
+        self.sidebar = c
+        if self._sidebar_art is not None:
+            c.create_image(0, 0, image=self._sidebar_art, anchor="nw")
+
+        x, y = 18, 22
+        text_x = x
+        if self._logo is not None:
+            c.create_image(x, y, image=self._logo, anchor="nw")
+            text_x = x + self._logo.width() + 12
+        c.create_text(text_x, y + 2, text="XiaoEr", font=(FONT_DISPLAY, 14, "bold"), fill=T.TEXT, anchor="nw")
+        c.create_text(text_x, y + 28, text="Oracle DB Tool", font=(FONT, 9), fill=T.TEXT, anchor="nw")
+
+        self.nav_items = {}
+        y = 120
+        for group, items in NAV_GROUPS:
+            c.create_text(22, y, text=group, font=(FONT, 8, "bold"), fill=T.TEXT, anchor="w")
+            y += 26
+            for idx, title, glyph in items:
+                self._nav_item(idx, title, glyph, y)
+                y += 40
+            y += 10
+
+    def _nav_item(self, idx, title, glyph, y):
+        c = self.sidebar
+        rect = c.create_polygon(self._rounded_points(12, y, 236, y + 34, 12), smooth=True,
+                                fill="", outline="")
+        icon = c.create_text(34, y + 17, text=glyph, font=(ICON_FONT, 11), fill=T.MUTED, anchor="center")
+        text = c.create_text(60, y + 17, text=title, font=(FONT, 10, "bold"), fill=T.MUTED, anchor="w")
+        tag = f"nav{idx}"
+        for item in (rect, icon, text):
+            c.addtag_withtag(tag, item)
+        c.tag_bind(tag, "<Button-1>", lambda _e, i=idx: self._navigate(i))
+        c.tag_bind(tag, "<Enter>", lambda _e: c.configure(cursor="hand2"))
+        c.tag_bind(tag, "<Leave>", lambda _e: c.configure(cursor=""))
+        self.nav_items[idx] = (rect, icon, text)
 
     def _navigate(self, idx):
         self.notebook.select(idx)
@@ -497,14 +572,16 @@ class OracleDBToolGUI:
         self._refresh_nav(self.notebook.index("current"))
 
     def _refresh_nav(self, idx):
-        for key, (row, icon, text) in self.nav_items.items():
-            active = key == idx
-            bg = T.ACCENT if active else T.SIDE
-            fg = "#ffffff" if active else T.MUTED
-            for widget in (row, icon, text):
-                widget.configure(bg=bg)
-            icon.configure(fg=fg)
-            text.configure(fg=fg)
+        c = self.sidebar
+        for key, (rect, icon, text) in self.nav_items.items():
+            if key == idx:
+                c.itemconfigure(rect, fill=T.ACCENT, outline="")
+                fg = "#ffffff"
+            else:
+                c.itemconfigure(rect, fill="", outline="")
+                fg = T.TEXT
+            c.itemconfigure(icon, fill=fg)
+            c.itemconfigure(text, fill=fg)
         group = ""
         for name, items in NAV_GROUPS:
             if any(i == idx for i, _t, _g in items):
@@ -703,16 +780,16 @@ class OracleDBToolGUI:
         return pts
 
     def _app_tile(self, parent, row, col, glyph, title, color, command):
+        # macOS-style: a white circular badge holding a coloured symbol
         cw, ch = 150, 128
         cv = tk.Canvas(parent, width=cw, height=ch, bg=CARD, highlightthickness=0, bd=0, cursor="hand2")
         cv.grid(row=row, column=col, padx=8, pady=8)
         x0, y0 = cw / 2 - 36, 10
-        pts = self._rounded_points(x0, y0, x0 + 72, y0 + 72, 20)
-        icon = cv.create_polygon(pts, smooth=True, fill=color, outline=CARD, width=2)
-        cv.create_text(cw / 2, y0 + 36, text=glyph, font=(ICON_FONT, 20), fill="#ffffff")
+        icon = cv.create_oval(x0, y0, x0 + 72, y0 + 72, fill=T.BADGE, outline=T.CARD_EDGE, width=1)
+        cv.create_text(cw / 2, y0 + 36, text=glyph, font=(ICON_FONT, 22), fill=color)
         cv.create_text(cw / 2, 106, text=title, font=(FONT, 9), fill=TEXT, width=140, justify="center")
-        cv.bind("<Enter>", lambda _e: cv.itemconfig(icon, outline=T.ACCENT_TEXT))
-        cv.bind("<Leave>", lambda _e: cv.itemconfig(icon, outline=CARD))
+        cv.bind("<Enter>", lambda _e: cv.itemconfig(icon, outline=T.ACCENT, width=2))
+        cv.bind("<Leave>", lambda _e: cv.itemconfig(icon, outline=T.CARD_EDGE, width=1))
         cv.bind("<Button-1>", lambda _e, c=command: c())
 
     def _kpi_card(self, parent, col, title, glyph, tile, value, detail):

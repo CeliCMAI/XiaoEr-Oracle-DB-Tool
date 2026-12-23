@@ -9,6 +9,7 @@ a = Analysis(
         ('config/default_config.json', 'config'),
         ('assets/icon.ico', 'assets'),
         ('assets/logo.png', 'assets'),
+        ('assets/background.png', 'assets'),
     ],
     hiddenimports=[],
     hookspath=[],
