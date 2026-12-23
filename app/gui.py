@@ -600,10 +600,32 @@ class OracleDBToolGUI:
         tab = self.tab_dashboard
         ttk.Label(tab, text="Welcome to your database studio", style="Display.TLabel").pack(anchor="w")
         ttk.Label(tab, text="Everything below is measured from the active profile and this computer.",
-                  style="Muted.TLabel").pack(anchor="w", pady=(4, 16))
+                  style="Muted.TLabel").pack(anchor="w", pady=(4, 14))
 
+        # Applications: category filter plus a grid of app tiles
+        apps = self._card(tab, padding=(18, 14))
+        apps.pack(fill="x")
+        head = ttk.Frame(apps, style="CardInner.TFrame")
+        head.pack(fill="x")
+        tk.Label(head, text="\uE71D", font=(ICON_FONT, 14), bg=CARD, fg=T.ACCENT_TEXT).pack(side="left", padx=(0, 10))
+        ttk.Label(head, text="Applications", style="CardHead.TLabel").pack(side="left")
+
+        self.app_filter = tk.StringVar(value="All")
+        cats = ttk.Frame(apps, style="CardInner.TFrame")
+        cats.pack(fill="x", pady=(12, 12))
+        self._cat_buttons = {}
+        for cat in ("All", "Workspace", "Operations", "Tools", "System"):
+            b = ttk.Button(cats, text=cat, command=lambda c=cat: self._filter_apps(c))
+            b.pack(side="left", fill="x", expand=True, padx=4)
+            self._cat_buttons[cat] = b
+
+        self.app_grid = ttk.Frame(apps, style="CardInner.TFrame")
+        self.app_grid.pack(fill="x")
+        self._filter_apps("All")
+
+        # Stat strip
         kpis = ttk.Frame(tab)
-        kpis.pack(fill="x")
+        kpis.pack(fill="x", pady=(14, 0))
         for i in range(5):
             kpis.columnconfigure(i, weight=1, uniform="kpi")
         self.lbl_card_docker, self.lbl_card_docker_detail = self._kpi_card(
@@ -617,25 +639,8 @@ class OracleDBToolGUI:
         self.lbl_card_last_backup, self.lbl_card_last_restore = self._kpi_card(
             kpis, 4, "LAST BACKUP", "\uE81C", T.ACCENT, "Never", "Last restore: Never")
 
-        tiles = ttk.Frame(tab)
-        tiles.pack(fill="x", pady=(18, 0))
-        for c in range(3):
-            tiles.columnconfigure(c, weight=1, uniform="tile")
-        self._action_tile(tiles, 0, 0, "\uE710", "New profile", "Add a Docker Oracle connection",
-                          self._on_new_profile_dialog)
-        self._action_tile(tiles, 0, 1, "\uE898", "Start backup", "Export with Data Pump (expdp)",
-                          lambda: self._navigate(1))
-        self._action_tile(tiles, 0, 2, "\uE896", "Restore database", "Import a dump file (impdp)",
-                          lambda: self._navigate(2))
-        self._action_tile(tiles, 1, 0, "\uE968", "Test Docker", "Engine and container state",
-                          self._async_test_docker)
-        self._action_tile(tiles, 1, 1, "\uE8F1", "Test Oracle", "Connect with SQL*Plus",
-                          self._async_test_oracle)
-        self._action_tile(tiles, 1, 2, "\uE8B7", "Check mount", "Host folder against the container",
-                          self._async_check_mount)
-
         row = ttk.Frame(tab)
-        row.pack(fill="both", expand=True, pady=(18, 0))
+        row.pack(fill="both", expand=True, pady=(14, 0))
         row.columnconfigure(0, weight=3, uniform="pan")
         row.columnconfigure(1, weight=2, uniform="pan")
 
@@ -656,6 +661,60 @@ class OracleDBToolGUI:
         self.lbl_last_checked = ttk.Label(check, text="Last checked: never", style="CardMuted.TLabel")
         self.lbl_last_checked.pack(anchor="w", pady=(12, 0))
 
+    def _app_entries(self):
+        """(category, title, glyph, tile colour, command) for each app tile on the dashboard."""
+        return [
+            ("Workspace", "New profile", "\uE710", T.ACCENT, self._on_new_profile_dialog),
+            ("Workspace", "Profiles", "\uE716", T.SECONDARY, lambda: self._navigate(3)),
+            ("Operations", "Start backup", "\uE898", T.SUCCESS, lambda: self._navigate(1)),
+            ("Operations", "Restore database", "\uE896", T.WARNING, lambda: self._navigate(2)),
+            ("Tools", "Test Docker", "\uE968", T.SECONDARY, self._async_test_docker),
+            ("Tools", "Test Oracle", "\uE8F1", T.SUCCESS, self._async_test_oracle),
+            ("Tools", "Check mount", "\uE8B7", T.WARNING, self._async_check_mount),
+            ("Tools", "Refresh status", "\uE72C", T.ACCENT, self._async_refresh_status),
+            ("System", "Settings", "\uE713", "#4b5563", lambda: self._navigate(4)),
+            ("System", "Logs", "\uE8FD", "#4b5563", lambda: self._navigate(5)),
+        ]
+
+    def _filter_apps(self, category: str):
+        """Show the app tiles for one category ('All' shows every tile)."""
+        self.app_filter.set(category)
+        for cat, b in self._cat_buttons.items():
+            b.configure(style="Primary.TButton" if cat == category else "TButton")
+        for child in self.app_grid.winfo_children():
+            child.destroy()
+        entries = [e for e in self._app_entries() if category == "All" or e[0] == category]
+        columns = 5
+        for c in range(columns):
+            self.app_grid.columnconfigure(c, weight=1, uniform="app")
+        for i, (_cat, title, glyph, color, command) in enumerate(entries):
+            self._app_tile(self.app_grid, i // columns, i % columns, glyph, title, color, command)
+
+    @staticmethod
+    def _rounded_points(x0, y0, x1, y1, r):
+        """Polygon points for a rounded rectangle (use with smooth=True)."""
+        import math
+        pts = []
+        for cx, cy, a0 in ((x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0),
+                           (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)):
+            for step in range(0, 91, 15):
+                ang = math.radians(a0 + step)
+                pts += [cx + r * math.cos(ang), cy + r * math.sin(ang)]
+        return pts
+
+    def _app_tile(self, parent, row, col, glyph, title, color, command):
+        cw, ch = 150, 128
+        cv = tk.Canvas(parent, width=cw, height=ch, bg=CARD, highlightthickness=0, bd=0, cursor="hand2")
+        cv.grid(row=row, column=col, padx=8, pady=8)
+        x0, y0 = cw / 2 - 36, 10
+        pts = self._rounded_points(x0, y0, x0 + 72, y0 + 72, 20)
+        icon = cv.create_polygon(pts, smooth=True, fill=color, outline=CARD, width=2)
+        cv.create_text(cw / 2, y0 + 36, text=glyph, font=(ICON_FONT, 20), fill="#ffffff")
+        cv.create_text(cw / 2, 106, text=title, font=(FONT, 9), fill=TEXT, width=140, justify="center")
+        cv.bind("<Enter>", lambda _e: cv.itemconfig(icon, outline=T.ACCENT_TEXT))
+        cv.bind("<Leave>", lambda _e: cv.itemconfig(icon, outline=CARD))
+        cv.bind("<Button-1>", lambda _e, c=command: c())
+
     def _kpi_card(self, parent, col, title, glyph, tile, value, detail):
         card = self._card(parent, padding=(16, 14))
         card.grid(row=0, column=col, sticky="nsew", padx=6)
@@ -668,21 +727,6 @@ class OracleDBToolGUI:
         detail_label = ttk.Label(card, text=detail, style="CardMuted.TLabel", wraplength=170, justify="left")
         detail_label.pack(anchor="w")
         return value_label, detail_label
-
-    def _action_tile(self, parent, row, col, glyph, title, subtitle, command):
-        tile = self._card(parent, padding=(16, 14))
-        tile.grid(row=row, column=col, sticky="nsew", padx=6, pady=6)
-        inner = ttk.Frame(tile, style="CardInner.TFrame")
-        inner.pack(fill="both", expand=True)
-        icon = tk.Label(inner, text=glyph, font=(ICON_FONT, 14), bg=T.ACCENT_SOFT, fg=T.ACCENT_TEXT,
-                        width=2, cursor="hand2")
-        icon.pack(side="left", padx=(0, 14))
-        text = ttk.Frame(inner, style="CardInner.TFrame")
-        text.pack(side="left", fill="x", expand=True)
-        ttk.Label(text, text=title, style="CardBody.TLabel").pack(anchor="w")
-        ttk.Label(text, text=subtitle, style="CardMuted.TLabel", wraplength=200, justify="left").pack(anchor="w")
-        for widget in (tile, inner, icon, text, *text.winfo_children()):
-            widget.bind("<Button-1>", lambda _e: command())
 
     # =========================================================================
     # TAB 2: BACKUP
