@@ -9,6 +9,8 @@ Tabs: Dashboard, Backup, Restore, Profiles, Settings, Logs.
 """
 
 import os
+import subprocess
+import sys
 import queue
 import threading
 import traceback
@@ -83,6 +85,16 @@ TAB_TITLES = {0: "Dashboard", 1: "Backup", 2: "Restore", 3: "Profiles", 4: "Sett
 SEARCH_HINT = "Search pages and profiles"
 
 
+def _open_in_file_manager(folder: Path):
+    """Open a folder in Explorer (Windows) or Finder (macOS)."""
+    if sys.platform == "win32":
+        os.startfile(str(folder))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(folder)])
+    else:
+        subprocess.Popen(["xdg-open", str(folder)])
+
+
 class ProfileForm:
     """
     A profile editor. Each tab that edits profiles owns its own instance, so the
@@ -150,7 +162,8 @@ class ProfileForm:
 
     def _browse(self):
         current = self.vars["win_dump"].get().strip()
-        initial = current if os.path.exists(current) else "C:\\"
+        initial = current if os.path.exists(current) else (
+            "C:\\" if sys.platform == "win32" else str(Path.home()))
         folder = filedialog.askdirectory(parent=self.gui.root, title="Select Windows dump folder", initialdir=initial)
         if folder:
             self.vars["win_dump"].set(folder)
@@ -1339,7 +1352,7 @@ class OracleDBToolGUI:
     def _open_log_folder(self):
         log_dir = logger.get_log_dir()
         log_dir.mkdir(parents=True, exist_ok=True)
-        os.startfile(str(log_dir))
+        _open_in_file_manager(log_dir)
 
     def _open_windows_dump_folder(self):
         clean = sanitize_windows_path(self.profile_mgr.get_active_profile_data().get("windows_dump_path", ""))
@@ -1348,7 +1361,7 @@ class OracleDBToolGUI:
             return
         folder = Path(clean)
         folder.mkdir(parents=True, exist_ok=True)
-        os.startfile(str(folder))
+        _open_in_file_manager(folder)
 
     # =========================================================================
     # STATUS & DIAGNOSTICS (background)
