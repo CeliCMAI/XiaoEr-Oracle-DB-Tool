@@ -5,7 +5,7 @@ Change the app name, version or watermark here only.
 
 APP_NAME = "XiaoEr Oracle Docker DB Tool"
 APP_SHORT_NAME = "XiaoEr DB Tool"
-APP_VERSION = "2.0.0"
+APP_VERSION = "3.0.0"
 APP_TAGLINE = "Oracle Data Pump operations inside Docker, made simple"
 WATERMARK = "Power by NEKOFLY"
 

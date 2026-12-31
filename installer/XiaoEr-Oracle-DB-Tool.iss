@@ -1,10 +1,10 @@
 ; XiaoEr Oracle Docker DB Tool - Inno Setup installer script
 ; Build with:  ISCC.exe installer\XiaoEr-Oracle-DB-Tool.iss   (from the project root, after the EXE is built)
-; Output:      installer\output\XiaoEr-Oracle-DB-Tool-Setup-2.0.0.exe
+; Output:      installer\output\XiaoEr-Oracle-DB-Tool-Setup-3.0.0.exe
 
 #define MyAppName "XiaoEr Oracle Docker DB Tool"
 #define MyAppShortName "XiaoEr Oracle DB Tool"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "3.0.0"
 #define MyAppPublisher "NEKOFLY"
 #define MyAppExeName "XiaoEr-Oracle-DB-Tool.exe"
 
