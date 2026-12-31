@@ -1,4 +1,4 @@
-# XiaoEr Oracle Docker DB Tool (v2.0.0)
+# XiaoEr Oracle Docker DB Tool (v3.0.0)
 
 <p align="center"><img src="assets/logo.png" width="96" alt="XiaoEr logo"></p>
 
@@ -325,6 +325,13 @@ The application implements rigorous security filters across all layers:
 - The application automatically quotes and normalizes Windows paths (e.g., `C:\Program Files\Oracle Data\dpdump`).
 
 ---
+
+## 🆕 What's new in v3.0.0
+- Light and dark liquid-glass themes, switched from the header and remembered between runs.
+- Sidebar background art that follows the theme.
+- Dashboard app tiles use circular icon badges.
+- macOS build for Apple Silicon (M1 and later), with optional signing and notarization.
+- On macOS, config and logs are kept in `~/Library/Application Support/XiaoEr Oracle DB Tool`.
 
 ## 🆕 What's new in v2.0.0
 - New XiaoEr branding: logo, name, version, and the "Power by NEKOFLY" watermark in the footer.

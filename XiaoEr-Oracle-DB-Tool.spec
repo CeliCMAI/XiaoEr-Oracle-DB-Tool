@@ -58,8 +58,8 @@ if IS_MAC:
         info_plist={
             'CFBundleName': 'XiaoEr Oracle DB Tool',
             'CFBundleDisplayName': 'XiaoEr Oracle DB Tool',
-            'CFBundleShortVersionString': '2.0.0',
-            'CFBundleVersion': '2.0.0',
+            'CFBundleShortVersionString': '3.0.0',
+            'CFBundleVersion': '3.0.0',
             'NSHighResolutionCapable': True,
             'LSMinimumSystemVersion': '11.0',
         },
