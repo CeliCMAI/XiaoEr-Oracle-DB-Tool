@@ -1,0 +1,98 @@
+# Builds XiaoEr Oracle DB Tool as a macOS app for Apple Silicon (M1 and later).
+#
+# Runs on GitHub's macos-14 runner (arm64). Signing and notarization run only
+# when the secrets below are set; without them the job still builds an unsigned
+# .app and uploads it.
+#
+# Secrets (Settings > Secrets and variables > Actions):
+#   MACOS_CERT_P12_BASE64   Developer ID Application certificate, exported as .p12 and base64-encoded
+#   MACOS_CERT_PASSWORD     password of that .p12
+#   MACOS_SIGN_IDENTITY     e.g. "Developer ID Application: Your Name (TEAMID)"
+#   APPLE_ID                Apple ID email (notarization)
+#   APPLE_TEAM_ID           Apple Developer team id (notarization)
+#   APPLE_APP_PASSWORD      app-specific password for the Apple ID (notarization)
+
+name: macOS build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pillow
+
+      - name: Build icon (.icns)
+        run: python build/make_icns.py
+
+      - name: Build .app with PyInstaller
+        run: python -m PyInstaller --clean --noconfirm XiaoEr-Oracle-DB-Tool.spec
+
+      - name: Detect configured secrets
+        id: detect
+        env:
+          CERT_B64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          APPLE_ID_VALUE: ${{ secrets.APPLE_ID }}
+          APPLE_PW: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          [ -n "$CERT_B64" ] && echo "cert=true" >> "$GITHUB_OUTPUT" || echo "cert=false" >> "$GITHUB_OUTPUT"
+          [ -n "$APPLE_ID_VALUE" ] && [ -n "$APPLE_PW" ] && echo "notarize=true" >> "$GITHUB_OUTPUT" || echo "notarize=false" >> "$GITHUB_OUTPUT"
+
+      - name: Import signing certificate
+        if: ${{ steps.detect.outputs.cert == 'true' }}
+        env:
+          CERT_B64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychain -d user -s "$KEYCHAIN" $(security list-keychain -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+
+      - name: Sign .app (hardened runtime)
+        if: ${{ steps.detect.outputs.cert == 'true' }}
+        env:
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          codesign --force --deep --options runtime --timestamp \
+            --sign "$SIGN_IDENTITY" "dist/XiaoEr-Oracle-DB-Tool.app"
+          codesign --verify --deep --strict --verbose=2 "dist/XiaoEr-Oracle-DB-Tool.app"
+
+      - name: Zip the app
+        run: ditto -c -k --keepParent "dist/XiaoEr-Oracle-DB-Tool.app" "dist/XiaoEr-Oracle-DB-Tool-macOS-arm64.zip"
+
+      - name: Notarize and staple
+        if: ${{ steps.detect.outputs.notarize == 'true' }}
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          xcrun notarytool submit "dist/XiaoEr-Oracle-DB-Tool-macOS-arm64.zip" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "dist/XiaoEr-Oracle-DB-Tool.app"
+          rm -f "dist/XiaoEr-Oracle-DB-Tool-macOS-arm64.zip"
+          ditto -c -k --keepParent "dist/XiaoEr-Oracle-DB-Tool.app" "dist/XiaoEr-Oracle-DB-Tool-macOS-arm64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XiaoEr-Oracle-DB-Tool-macOS-arm64
+          path: dist/XiaoEr-Oracle-DB-Tool-macOS-arm64.zip

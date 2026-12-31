@@ -17,7 +17,13 @@ def get_base_dir() -> Path:
     Works for both source execution and PyInstaller frozen executable.
     """
     if getattr(sys, "frozen", False):
-        # Running as compiled PyInstaller executable
+        if sys.platform == "darwin":
+            # Inside a signed .app bundle the folder is read-only once installed,
+            # so config.json and logs/ go to the per-user Application Support folder.
+            support = Path.home() / "Library" / "Application Support" / "XiaoEr Oracle DB Tool"
+            support.mkdir(parents=True, exist_ok=True)
+            return support
+        # Running as compiled PyInstaller executable (Windows: config and logs beside the EXE)
         return Path(sys.executable).parent.resolve()
     else:
         # Running from source code
